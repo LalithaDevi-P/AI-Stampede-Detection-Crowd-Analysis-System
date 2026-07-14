@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stampede AI Command Center</title>
+    <style>
+        :root {
+            --bg-dark: #0f172a;
+            --panel-bg: #1e293b;
+            --text-main: #f8fafc;
+            --safe: #22c55e;
+            --dense: #eab308;
+            --medium: #f97316;
+            --high: #ef4444;
+            --accent: #3b82f6;
+        }
+        body {
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .header {
+            width: 100%;
+            max-width: 1200px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            border-bottom: 1px solid #334155;
+            padding-bottom: 10px;
+        }
+        .controls {
+            display: flex;
+            gap: 10px;
+        }
+        input[type="text"] {
+            padding: 10px;
+            border-radius: 5px;
+            border: 1px solid #475569;
+            background: #0f172a;
+            color: white;
+            width: 300px;
+        }
+        button {
+            padding: 10px 20px;
+            background-color: var(--accent);
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        button:hover {
+            background-color: #2563eb;
+        }
+        .main-container {
+            display: flex;
+            gap: 20px;
+            max-width: 1200px;
+            width: 100%;
+        }
+        .video-container {
+            flex: 2;
+            background: #000;
+            border-radius: 10px;
+            overflow: hidden;
+            border: 2px solid #334155;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 450px;
+        }
+        #videoStream {
+            width: 100%;
+            height: auto;
+            display: none;
+        }
+        .dashboard {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+        .panel {
+            background: var(--panel-bg);
+            padding: 20px;
+            border-radius: 10px;
+            border: 1px solid #334155;
+        }
+        .status-box {
+            text-align: center;
+        }
+        .status-text {
+            font-size: 2.5em;
+            font-weight: bold;
+            margin: 10px 0;
+            color: #94a3b8; /* Default */
+        }
+        .metrics-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+        .metrics-list li {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 8px;
+            font-size: 0.9em;
+            color: #cbd5e1;
+        }
+        .metric-value {
+            font-weight: bold;
+            color: white;
+        }
+        .alerts-container {
+            max-height: 200px;
+            overflow-y: auto;
+        }
+        .alert-item {
+            background: rgba(239, 68, 68, 0.1);
+            border-left: 4px solid var(--high);
+            padding: 10px;
+            margin-bottom: 10px;
+            font-size: 0.85em;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h2>Stampede AI Command Center</h2>
+        <div class="controls">
+            <input type="text" id="videoPath" placeholder="dataset_raw/high_risk/high_001.mp4" value="dataset_raw/high_risk/high_001.mp4">
+            <button onclick="startStream()">Initiate Link</button>
+        </div>
+    </div>
+
+    <div class="main-container">
+        <div class="video-container">
+            <p id="placeholderText" style="color: #64748b;">Awaiting Video Feed...</p>
+            <img id="videoStream" alt="Live Feed">
+        </div>
+
+        <div class="dashboard">
+            <div class="panel status-box">
+                <h3 style="margin-top: 0; color: #94a3b8;">SYSTEM STATUS</h3>
+                <div id="statusLabel" class="status-text">STANDBY</div>
+                <div style="color: #94a3b8; font-size: 0.9em;">Confidence: <span id="confidenceLabel">0</span>%</div>
+            </div>
+
+            <div class="panel">
+                <h3 style="margin-top: 0; border-bottom: 1px solid #334155; padding-bottom: 5px;">Master Physics Indices</h3>
+                <ul class="metrics-list">
+                    <li>Avg Occupancy <span id="idxDensity" class="metric-value">0.00%</span></li>
+                    <li>Severe Surge <span id="idxKinetic" class="metric-value">0.000</span></li>
+                    <li>High Turbulence <span id="idxTurbulence" class="metric-value">0.000</span></li>
+                    <li>Fall Hazard <span id="idxHazard" class="metric-value" style="color: var(--high);">0.000</span></li>
+                </ul>
+            </div>
+
+            <div class="panel">
+                <h3 style="margin-top: 0; border-bottom: 1px solid #334155; padding-bottom: 5px;">Zone Alerts</h3>
+                <div id="alertsLog" class="alerts-container">
+                    <div style="color: #64748b; font-size: 0.9em; text-align: center;">No active threats detected.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let ws = null;
+
+        function startStream() {
+            const videoPath = document.getElementById("videoPath").value;
+            if (!videoPath) return;
+
+            if (ws) ws.close();
+
+            ws = new WebSocket("ws://127.0.0.1:8000/ws/stream");
+
+            ws.onopen = function() {
+                console.log("Connected to AI Engine");
+                ws.send(JSON.stringify({ video_path: videoPath }));
+                document.getElementById("placeholderText").style.display = "none";
+                document.getElementById("videoStream").style.display = "block";
+            };
+
+            ws.onmessage = function(event) {
+                const data = JSON.parse(event.data);
+                
+                document.getElementById("videoStream").src = "data:image/jpeg;base64," + data.frame;
+
+                const statusLabel = document.getElementById("statusLabel");
+                statusLabel.innerText = data.prediction;
+                document.getElementById("confidenceLabel").innerText = data.confidence;
+
+                let color = "#94a3b8"; 
+                if (data.prediction === "SAFE") color = "var(--safe)";
+                if (data.prediction === "DENSE") color = "var(--dense)";
+                if (data.prediction === "MEDIUM") color = "var(--medium)";
+                if (data.prediction === "HIGH" || data.prediction === "CRITICAL") color = "var(--high)";
+                statusLabel.style.color = color;
+
+                // Syncing exact data names from the backend dictionary
+                if (data.indices && Object.keys(data.indices).length > 0) {
+                    document.getElementById("idxDensity").innerText = (data.indices.AvgOccupancy * 100).toFixed(1) + "%";
+                    document.getElementById("idxKinetic").innerText = data.indices.SevereSurgeRate.toFixed(3);
+                    document.getElementById("idxTurbulence").innerText = data.indices.HighTurbulenceRate.toFixed(3);
+                    document.getElementById("idxHazard").innerText = data.indices.FallEventRate.toFixed(3);
+                }
+
+                const alertsLog = document.getElementById("alertsLog");
+                if (data.alerts && data.alerts.length > 0) {
+                    alertsLog.innerHTML = ""; 
+                    data.alerts.forEach(alert => {
+                        const div = document.createElement("div");
+                        div.className = "alert-item";
+                        if(alert.risk === "CRITICAL") div.style.borderLeftColor = "#991b1b";
+                        
+                        div.innerHTML = `<strong>Zone ${alert.zone_id} [${alert.risk}]</strong><br/>${alert.reasons.join(", ")}`;
+                        alertsLog.appendChild(div);
+                    });
+                } else {
+                    alertsLog.innerHTML = '<div style="color: #64748b; font-size: 0.9em; text-align: center;">No active threats detected.</div>';
+                }
+            };
+
+            ws.onerror = function(error) {
+                console.log("WebSocket Error: ", error);
+                alert("Connection failed. Check terminal to ensure Python server is running.");
+            };
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+# Local Environment
+venv/
+.venv/
+
+# Heavy Data & Extracted Media
+dataset_raw/
+output/
+motion_frames/
+frames/
+
+# Deep Learning Weights
+*.pt
+
+# Python System Cache files
+**/__pycache__/
+*.pyc
+
+# IDE Configurations
+.vscode/
+.DS_Store
